@@ -1,0 +1,876 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <meta name="robots" content="noindex">
+    <title>Weihnachts-Strands</title>
+    <style>
+        :root {
+            --bg-color: #ffffff;
+            --text-color: #121212;
+            --theme-blue: #aedfee;
+            --spangram-gold: #f8cd05;
+            --select-gray: #dcdcdc;
+            --hint-border: #1d4e89;
+        }
+
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        }
+
+        body {
+            margin: 0;
+            padding: 15px;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+        }
+
+        header {
+            text-align: center;
+            margin-bottom: 8px;
+            width: 100%;
+            max-width: 400px;
+        }
+
+        .theme-box {
+            border: 1.5px solid #222;
+            border-radius: 10px;
+            padding: 8px 16px;
+            margin-bottom: 10px;
+            background: #fafafa;
+        }
+
+        .theme-label {
+            font-size: 0.72rem;
+            text-transform: uppercase;
+            letter-spacing: 1.2px;
+            color: #555;
+            font-weight: 700;
+        }
+
+        .theme-title {
+            font-size: 1.15rem;
+            font-weight: 800;
+            margin-top: 2px;
+        }
+
+        .help-hint {
+            font-size: 0.78rem;
+            color: #666;
+            margin-bottom: 6px;
+        }
+
+        #current-word-display {
+            height: 36px;
+            font-size: 1.45rem;
+            font-weight: 800;
+            letter-spacing: 2px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-bottom: 4px;
+            color: #121212;
+        }
+
+        #message-box {
+            height: 24px;
+            font-size: 0.9rem;
+            color: #c62828;
+            font-weight: 600;
+            margin-bottom: 10px;
+            text-align: center;
+        }
+
+        #grid-container {
+            position: relative;
+            width: 312px;
+            height: 416px;
+            margin-bottom: 18px;
+            touch-action: none;
+        }
+
+        #line-canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 1;
+        }
+
+        #grid {
+            display: grid;
+            grid-template-columns: repeat(6, 52px);
+            grid-template-rows: repeat(8, 52px);
+            width: 312px;
+            height: 416px;
+            position: relative;
+            z-index: 2;
+        }
+
+        .cell {
+            width: 52px;
+            height: 52px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.25rem;
+            font-weight: 700;
+            cursor: pointer;
+        }
+
+        .cell span {
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: background-color 0.14s, transform 0.1s;
+        }
+
+        .cell.found span {
+            background-color: var(--theme-blue);
+        }
+
+        .cell.spangram span {
+            background-color: var(--spangram-gold);
+        }
+
+        /* Aktive Auswahl hat Vorrang und zeigt einen dunkleren Ring, damit sie auch auf blauen/goldenen Feldern gut sichtbar ist */
+        .cell.selected span {
+            background-color: var(--select-gray);
+            box-shadow: 0 0 0 2.5px #444;
+            transform: scale(1.08);
+        }
+
+        .cell.hinted span {
+            border: 3px dashed var(--hint-border);
+            background-color: rgba(174, 223, 238, 0.25);
+        }
+
+        .controls {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            width: 100%;
+            max-width: 312px;
+            margin-top: 6px;
+            gap: 8px;
+        }
+
+        button {
+            padding: 10px 14px;
+            font-size: 0.9rem;
+            font-weight: 700;
+            border-radius: 22px;
+            border: 1.5px solid #222;
+            background: white;
+            cursor: pointer;
+            transition: all 0.18s;
+        }
+
+        button:disabled {
+            border-color: #ccc;
+            color: #aaa;
+            cursor: not-allowed;
+        }
+
+        button:not(:disabled):active {
+            transform: scale(0.95);
+        }
+
+        .stats {
+            font-size: 0.95rem;
+            font-weight: 700;
+            white-space: nowrap;
+        }
+
+        #win-modal {
+            display: none;
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0,0,0,0.65);
+            z-index: 20;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .modal-content {
+            background: white;
+            padding: 26px;
+            border-radius: 14px;
+            text-align: center;
+            max-width: 320px;
+            box-shadow: 0 8px 28px rgba(0,0,0,0.25);
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <div class="theme-box">
+            <div class="theme-label">Wortsuche</div>
+            <div class="theme-title">Jacs Weihnachts Special</div>
+        </div>
+        <div class="help-hint">Ziehen oder einzeln anklicken · Letzten Buchstaben erneut klicken zum Bestätigen.</div>
+    </header>
+
+    <div id="current-word-display"></div>
+    <div id="message-box"></div>
+
+    <div id="grid-container">
+        <canvas id="line-canvas" width="312" height="416"></canvas>
+        <div id="grid"></div>
+    </div>
+
+    <div class="controls">
+        <button id="hint-btn" disabled>Tipp (0/3)</button>
+        <button id="clear-btn" type="button">Löschen</button>
+        <div class="stats"><span id="found-count">0</span> / <span id="total-count">0</span></div>
+    </div>
+
+    <div id="win-modal">
+        <div class="modal-content">
+            <h2>Boah bist du schlau!</h2>
+            <p>Du hast alle im Gitter enthaltenen Wörter gefunden!</p>
+            <p id="final-stats"></p>
+            <button onclick="location.reload()">Nochmal spielen</button>
+        </div>
+    </div>
+
+    <script>
+        const GRID_LETTERS = [
+            ['Z', 'E', 'R', 'N', 'L', 'A'],
+            ['B', 'A', 'S', 'T', 'N', 'K'],
+            ['U', 'C', 'K', 'P', 'U', 'A'],
+            ['H', 'K', 'A', 'N', 'M', 'H'],
+            ['A', 'N', 'H', 'E', 'S', 'C'],
+            ['O', 'A', 'E', 'A', 'O', 'R'],
+            ['M', 'L', 'H', 'T', 'N', 'B'],
+            ['U', 'A', 'B', 'C', 'S', 'D']
+        ];
+
+        const CANDIDATE_WORDS = [
+            { word: "SCHAL", isSpangram: false },
+            { word: "KALT", isSpangram: false },
+            { word: "ZAUBER", isSpangram: false },
+            { word: "SCHNEEMANN", isSpangram: true},
+            { word: "PUNSCH", isSpangram: false},
+            { word: "KAKAO", isSpangram: false},
+            { word: "HANDBROT", isSpangram: false},
+            { word: "BAUM", isSpangram: false}
+        ];
+
+        function findPathForWord(word) {
+            const rows = GRID_LETTERS.length;
+            const cols = GRID_LETTERS[0].length;
+            const target = word.toUpperCase();
+
+            function dfs(r, c, idx, visited, path) {
+                if (GRID_LETTERS[r][c].toUpperCase() !== target[idx]) return null;
+                if (idx === target.length - 1) return [...path, [r, c]];
+
+                for (let dr = -1; dr <= 1; dr++) {
+                    for (let dc = -1; dc <= 1; dc++) {
+                        if (dr === 0 && dc === 0) continue;
+                        const nr = r + dr;
+                        const nc = c + dc;
+                        const key = `${nr},${nc}`;
+                        if (nr >= 0 && nr < rows && nc >= 0 && nc < cols && !visited.has(key)) {
+                            visited.add(key);
+                            path.push([r, c]);
+                            const res = dfs(nr, nc, idx + 1, visited, path);
+                            if (res) return res;
+                            path.pop();
+                            visited.delete(key);
+                        }
+                    }
+                }
+                return null;
+            }
+
+            for (let r = 0; r < rows; r++) {
+                for (let c = 0; c < cols; c++) {
+                    const startKey = `${r},${c}`;
+                    const path = dfs(r, c, 0, new Set([startKey]), []);
+                    if (path) return path;
+                }
+            }
+            return null;
+        }
+
+        const SOLUTIONS = CANDIDATE_WORDS
+            .map(item => ({ ...item, coords: findPathForWord(item.word) }))
+            .filter(item => item.coords !== null);
+
+        const SOLUTION_SET = new Set(SOLUTIONS.map(s => s.word));
+
+        const GERMAN_DICTIONARY_CANDIDATES = [
+            "ABEND", "ABENDS", "ABER", "ACHT", "ACHTEN", "ACHSE", "ACHSEN", "ACKER",
+            "AKTE", "AKTEN", "ALTE", "ALTEN", "ALTER", "ANKE", "ANKER", "ANKERN",
+            "ASCHE", "ASCHEN", "ASTE", "ASTEN", "AUCH", "AUGE", "AUGEN", "BAHN",
+            "BAHNEN", "BALD", "BALL", "BAND", "BANK", "BANKEN", "BANN", "BANNEN",
+            "BART", "BASE", "BASEN", "BAST", "BAUEN", "BAUER", "BAUERN", "BAUM",
+            "BEIN", "BEINE", "BERG", "BERGE", "BEST", "BESTE", "BESTEN", "BLATT",
+            "BLAU", "BLEI", "BLICK", "BLIND", "BLITZ", "BLUME", "BLUT", "BODEN",
+            "BOGEN", "BOHNE", "BOOT", "BORD", "BOTEN", "BRAND", "BRAUN", "BREI",
+            "BREIT", "BRETT", "BRIEF", "BROT", "BRUCH", "BRUDER", "BRUST", "BUCH",
+            "BUCHE", "BUCHEN", "BUND", "BUNT", "BURG", "BUSCH", "DACH", "DAME",
+            "DAMEN", "DAMPF", "DANK", "DANKE", "DANKEN", "DANN", "DARM", "DATEN",
+            "DAUER", "DECKE", "DECKEN", "DEIN", "DEINE", "DENK", "DENKEN", "DERB",
+            "DICHT", "DICK", "DIEB", "DIENST", "DING", "DOCH", "DORF", "DORN",
+            "DORT", "DRAHT", "DRECK", "DREH", "DREHEN", "DREI", "DRUCK", "DUFT",
+            "DUMM", "DUNKEL", "DUNST", "DURCH", "DURST", "EBEN", "EBENE", "ECHT",
+            "ECKE", "ECKEN", "EDEL", "EHRE", "EHREN", "EICHE", "EIER", "EIGEN",
+            "EILE", "EILEN", "EINER", "EINES", "EINS", "EISEN", "ELEND", "ELTERN",
+            "ENDE", "ENDEN", "ENGEL", "ENKEL", "ENTE", "ENTEN", "ERBE", "ERBEN",
+            "ERDE", "ERDEN", "ERNST", "ERNTE", "ERNTEN", "ERST", "ERSTE", "ERSTEN",
+            "ESEL", "ESSEN", "ETWAS", "EUER", "EULE", "FACH", "FADEN", "FAHNE",
+            "FAHRT", "FALL", "FALLE", "FALLEN", "FALSCH", "FALT", "FALTE", "FALTEN",
+            "FANG", "FANGEN", "FARBE", "FASS", "FAST", "FAUL", "FAUST", "FEDER",
+            "FEGEN", "FEHL", "FEHLEN", "FEIER", "FEIGE", "FEIN", "FEIND", "FELD",
+            "FELS", "FERN", "FERNE", "FEST", "FESTE", "FESTEN", "FETT", "FEUER",
+            "FIEBER", "FILM", "FINDEN", "FINGER", "FINSTER", "FISCH", "FLACH",
+            "FLAMME", "FLECK", "FLEISCH", "FLIEGE", "FLUCH", "FLUG", "FLUSS",
+            "FOLGE", "FOLGEN", "FORM", "FORST", "FORT", "FRAGE", "FRAGEN", "FRAU",
+            "FRECH", "FREI", "FREMD", "FREUDE", "FREUND", "FRIEDE", "FRISCH",
+            "FROH", "FROST", "FRUCHT", "FRUEH", "FUCHS", "FUHLEN", "FUHR", "FUHREN",
+            "FUND", "FUNKE", "FUNKEN", "FURCHT", "FUSS", "GABEL", "GABE", "GABEN",
+            "GANG", "GANS", "GANZ", "GARBE", "GARTEN", "GASSE", "GAST", "GAESTE",
+            "GEBEN", "GEBET", "GEBOT", "GEFAHR", "GEGEN", "GEHEN", "GEIST", "GELB",
+            "GELD", "GEMEIN", "GENAU", "GENUG", "GERADE", "GERN", "GERNE", "GESANG",
+            "GESETZ", "GESICHT", "GESTERN", "GESUND", "GEWALT", "GEWEHR", "GEWINN",
+            "GIFT", "GIPFEL", "GLANZ", "GLAS", "GLATT", "GLAUBE", "GLEICH", "GLIED",
+            "GLOCKE", "GLUECK", "GOLD", "GOTT", "GRAB", "GRABEN", "GRAD", "GRAF",
+            "GRAM", "GRAS", "GRAU", "GREIF", "GREIS", "GRENZE", "GRIFF", "GROB",
+            "GROSS", "GRUBE", "GRUEN", "GRUND", "GRUSS", "GUNST", "GURT", "GUTE",
+            "GUTEN", "HAAR", "HAARE", "HABEN", "HACK", "HACKE", "HACKEN", "HAFEN",
+            "HAFER", "HAGEL", "HAHN", "HAKEN", "HALB", "HALM", "HALME", "HALS",
+            "HALT", "HALTEN", "HAMMER", "HAND", "HANDEL", "HANG", "HANGEN", "HANS",
+            "HANSE", "HART", "HASE", "HASEN", "HASS", "HAUBE", "HAUBEN", "HAUCH",
+            "HAUEN", "HAUFE", "HAUFEN", "HAUPT", "HAUS", "HAUT", "HEBEN", "HECK",
+            "HECKE", "HECKEN", "HEER", "HEFT", "HEIL", "HEILIG", "HEIM", "HEISS",
+            "HEITER", "HELD", "HELDEN", "HELFEN", "HELL", "HEMD", "HERB", "HERBST",
+            "HERD", "HERR", "HERREN", "HERZ", "HEUTE", "HEXE", "HIER", "HILFE",
+            "HIMMEL", "HINDERN", "HINTEN", "HINTER", "HIRN", "HIRSCH", "HIRTE",
+            "HITZE", "HOCH", "HOF", "HOFFEN", "HOHE", "HOHEN", "HOEHE", "HOEHLE",
+            "HOLD", "HOLEN", "HOLZ", "HONIG", "HORCHEN", "HORN", "HOSE", "HOSEN",
+            "HUEGEL", "HUHN", "HUND", "HUNDE", "HUNGER", "HUSTEN", "HUETE", "HUETEN",
+            "INSEL", "JAGD", "JAGEN", "JAHR", "JAHRE", "JAMMER", "JEDER", "JETZT",
+            "JUGEND", "JUNG", "JUNGE", "JUNGEN", "KACHEL", "KACHELN", "KAELTE",
+            "KAESE", "KAHL", "KAHN", "KAISER", "KALB", "KALK", "KALT", "KALTE",
+            "KALTEN", "KAMEL", "KAMM", "KAMPF", "KANAL", "KANN", "KANNE", "KANNEN",
+            "KANTE", "KANTEN", "KAPPE", "KARTE", "KARTEN", "KASTEN", "KATZE",
+            "KAUF", "KAUFEN", "KAUM", "KECK", "KEHLE", "KEHREN", "KEIL", "KEIM",
+            "KEIN", "KEINE", "KEINEN", "KELCH", "KELLER", "KENNEN", "KERL", "KERN",
+            "KERZE", "KERZEN", "KETTE", "KIND", "KINDER", "KINN", "KIRCHE", "KISTE",
+            "KLAGE", "KLAGEN", "KLANG", "KLAR", "KLASSE", "KLEID", "KLEIN", "KLINGE",
+            "KLOPFEN", "KLUG", "KNABE", "KNECHT", "KNIE", "KNOCHEN", "KNOPF",
+            "KNOTEN", "KOCH", "KOCHEN", "KOHLE", "KOMMEN", "KOENIG", "KOENNEN",
+            "KOPF", "KORB", "KORN", "KOST", "KOSTEN", "KRAFT", "KRAGEN", "KRAHE",
+            "KRANK", "KRANZ", "KRAUT", "KREBS", "KREIS", "KREUZ", "KRIEG", "KRONE",
+            "KRUG", "KUECHE", "KUGEL", "KUHL", "KUEHL", "KUHN", "KUMMER", "KUNDE",
+            "KUNST", "KUPFER", "KURZ", "KUSS", "LACH", "LACHE", "LACHEN", "LADEN",
+            "LAGE", "LAGER", "LAHM", "LAHME", "LAHMEN", "LAMM", "LAMPE", "LAND",
+            "LANG", "LANGE", "LANGEN", "LAPPEN", "LAERM", "LASS", "LASSEN", "LAST",
+            "LASTEN", "LAUB", "LAUBE", "LAUF", "LAUFEN", "LAUNE", "LAUS", "LAUT",
+            "LAUTE", "LAUTEN", "LEBEN", "LEBER", "LECK", "LECKEN", "LEDER", "LEER",
+            "LEGEN", "LEHM", "LEHNE", "LEHNEN", "LEHRE", "LEHREN", "LEIB", "LEICHT",
+            "LEID", "LEIDEN", "LEIHE", "LEIHEN", "LEIM", "LEINE", "LEISE", "LEITER",
+            "LENKEN", "LERNEN", "LESEN", "LETZT", "LEUCHTE", "LEUTE", "LICHT",
+            "LIEB", "LIEBE", "LIEBEN", "LIED", "LIEDER", "LIEGEN", "LIND", "LINDE",
+            "LINIE", "LINK", "LINKS", "LIPPE", "LIST", "LISTE", "LOB", "LOBEN",
+            "LOCH", "LOCKE", "LOCKEN", "LOEFFEL", "LOHN", "LOHNEN", "LOS", "LOESEN",
+            "LOEWE", "LUFT", "LUEGE", "LUEGEN", "LUMP", "LUNGE", "LUST", "LUSTIG",
+            "MACHEN", "MACHT", "MAEDCHEN", "MAGD", "MAGEN", "MAGER", "MAHL",
+            "MAHLEN", "MAHNEN", "MAL", "MALE", "MALEN", "MALER", "MANCH", "MANGEL",
+            "MANN", "MANNS", "MANTEL", "MARK", "MARKT", "MASS", "MASSE", "MAST",
+            "MATT", "MATTE", "MAUER", "MAUL", "MAUS", "MEER", "MEHL", "MEHR",
+            "MEIDEN", "MEILE", "MEIN", "MEINE", "MEINEN", "MEISTER", "MELKEN",
+            "MENGE", "MENSCH", "MERKEN", "MESSEN", "MESSER", "MIETE", "MILCH",
+            "MILD", "MILDE", "MINDER", "MINUTE", "MISCHEN", "MIST", "MITTE",
+            "MITTEL", "MOEGEN", "MONAT", "MOND", "MOOR", "MOOS", "MORD", "MORGEN",
+            "MUECKE", "MUEDE", "MUEHE", "MUEHLE", "MUND", "MUNTER", "MUSIK",
+            "MUSS", "MUESSEN", "MUT", "MUTIG", "MUTTER", "NACH", "NACHT", "NACKE",
+            "NACKEN", "NACKT", "NADEL", "NAGEL", "NAHE", "NAEHE", "NAEHEN",
+            "NAHRUNG", "NAME", "NAMEN", "NARR", "NASE", "NASEN", "NASS", "NATUR",
+            "NEBEL", "NEBEN", "NEFFE", "NEHMEN", "NEID", "NEIGEN", "NEIN", "NENNEN",
+            "NERV", "NEST", "NETT", "NETZ", "NEU", "NEUE", "NEUEN", "NEUN",
+            "NICHT", "NICHTS", "NICK", "NICKEN", "NIE", "NIEDER", "NIEMAND",
+            "NOCH", "NORD", "NORDEN", "NOT", "NOTE", "NOTEN", "NUSS", "NUTZEN",
+            "OBEN", "OBER", "OBST", "OCHSE", "ODER", "OFEN", "OFFEN", "OEFFNEN",
+            "OHNE", "OHR", "OHREN", "OEL", "ONKEL", "OPFER", "ORDNUNG", "ORT",
+            "ORTE", "ORTEN", "OST", "OSTEN", "OSTERN", "PAAR", "PACK", "PACKEN",
+            "PALAST", "PAPIER", "PARK", "PASS", "PASSEN", "PECH", "PEIN", "PELZ",
+            "PERLE", "PERSON", "PFAD", "PFAHL", "PFAND", "PFANNE", "PFEFFER",
+            "PFEIFE", "PFEIL", "PFERD", "PFLANZE", "PFLEGE", "PFLICHT", "PFLUG",
+            "PFUND", "PILZ", "PLAGE", "PLAN", "PLATZ", "PLOETZLICH", "POST",
+            "POSTEN", "PRACHT", "PREIS", "PROBE", "PRUEFEN", "PULVER", "PUNK",
+            "PUNKT", "PUNKTE", "PUPPE", "PUTZEN", "QUAL", "QUELLE", "QUER",
+            "RACHE", "RAD", "RAEDER", "RAHM", "RAHMEN", "RAND", "RANG", "RASCH",
+            "RASEN", "RAST", "RASTEN", "RAT", "RATEN", "RATHAUS", "RATTE",
+            "RAUB", "RAUBEN", "RAUCH", "RAUCHEN", "RAUH", "RAUM", "RAUME",
+            "RAUSCH", "REBE", "RECHEN", "RECHNEN", "RECHT", "RECHTE", "RECHTEN",
+            "REDE", "REDEN", "REGEL", "REGEN", "REH", "REICH", "REICHE", "REICHEN",
+            "REIF", "REIFE", "REIFEN", "REIHE", "REIHEN", "REIM", "REIN", "REINE",
+            "REINEN", "REISE", "REISEN", "REISSEN", "REITEN", "REIZ", "RENNEN",
+            "RENTE", "REST", "RESTE", "RETTEN", "REUE", "RICHTEN", "RICHTIG",
+            "RIECHEN", "RIESE", "RIND", "RING", "RINGE", "RINGEN", "RINNE",
+            "RIPPE", "RISS", "RITT", "RITTER", "ROCK", "ROH", "ROHR", "ROLLE",
+            "ROLLEN", "ROSE", "ROSEN", "ROSS", "ROST", "ROSTEN", "ROT", "ROTE",
+            "ROTEN", "RUEBEN", "RUECKEN", "RUDER", "RUF", "RUFEN", "RUHE", "RUHEN",
+            "RUHIG", "RUHM", "RUND", "RUNDE", "RUNDEN", "RUTE", "SAAL", "SAAT",
+            "SACHE", "SACHEN", "SACK", "SAEEN", "SAFT", "SAGE", "SAGEN", "SAEGE",
+            "SAHNE", "SAITE", "SALBE", "SALZ", "SAME", "SAMEN", "SAMMELN", "SAMT",
+            "SAND", "SANFT", "SANG", "SATT", "SATTEL", "SAU", "SAUBER", "SAUER",
+            "SAUGEN", "SAULE", "SAUM", "SCHADE", "SCHADEN", "SCHAF", "SCHAFE",
+            "SCHAFFEN", "SCHAFT", "SCHALE", "SCHALEN", "SCHALL", "SCHAM", "SCHANDE",
+            "SCHANK", "SCHANKE", "SCHAR", "SCHARF", "SCHATTEN", "SCHATZ", "SCHAU",
+            "SCHAUEN", "SCHAUFEL", "SCHAUM", "SCHECK", "SCHEIBE", "SCHEIDEN",
+            "SCHEIN", "SCHEINEN", "SCHELM", "SCHELTEN", "SCHENK", "SCHENKE",
+            "SCHENKEN", "SCHERE", "SCHERZ", "SCHEU", "SCHEUER", "SCHICKEN",
+            "SCHIEBEN", "SCHIEF", "SCHIENE", "SCHIESSEN", "SCHIFF", "SCHILD",
+            "SCHILF", "SCHIMMEL", "SCHIMPFE", "SCHIRM", "SCHLACHT", "SCHLAF",
+            "SCHLAFEN", "SCHLAG", "SCHLAGEN", "SCHLANGE", "SCHLANK", "SCHLAU",
+            "SCHLECHT", "SCHLEIER", "SCHLEIFE", "SCHLEPPEN", "SCHLEUDER",
+            "SCHLICHT", "SCHLIESSEN", "SCHLIMM", "SCHLITTEN", "SCHLOSS",
+            "SCHLUCHT", "SCHLUCK", "SCHLUMMER", "SCHLUSS", "SCHMACH", "SCHMAL",
+            "SCHMALZ", "SCHMECKEN", "SCHMEICHELN", "SCHMELZEN", "SCHMERZ",
+            "SCHMIED", "SCHMUCK", "SCHMUTZ", "SCHNABEL", "SCHNEE", "SCHNEIDE",
+            "SCHNEIDEN", "SCHNELL", "SCHNITT", "SCHNUR", "SCHOEN", "SCHOENE",
+            "SCHOENEN", "SCHON", "SCHONEN", "SCHOSS", "SCHRANK", "SCHRECK",
+            "SCHREI", "SCHREIBEN", "SCHREIEN", "SCHRIFT", "SCHRITT", "SCHUH",
+            "SCHUHE", "SCHULD", "SCHULE", "SCHULTER", "SCHUSS", "SCHUETTELN",
+            "SCHUTZ", "SCHWACH", "SCHWAGER", "SCHWALBE", "SCHWAMM", "SCHWAN",
+            "SCHWANZ", "SCHWARM", "SCHWARZ", "SCHWEBEN", "SCHWEIGEN", "SCHWEIN",
+            "SCHWEISS", "SCHWELLE", "SCHWER", "SCHWERT", "SCHWESTER", "SCHWIMMEN",
+            "SCHWINDEN", "SCHWINGE", "SCHWUR", "SECHS", "SEE", "SEELE", "SEGEL",
+            "SEGEN", "SEHEN", "SEHNE", "SEHNEN", "SEHR", "SEIDE", "SEIFE", "SEIL",
+            "SEIN", "SEINE", "SEINEN", "SEITE", "SEITEN", "SELBER", "SELBST",
+            "SELTEN", "SENDEN", "SENKEN", "SENSE", "SETZEN", "SEUFZEN", "SICH",
+            "SICHER", "SICHT", "SICHTEN", "SIEB", "SIEBEN", "SIEG", "SIEGEN",
+            "SILBER", "SINGEN", "SINKEN", "SINN", "SINNE", "SINNEN", "SITTE",
+            "SITZ", "SITZEN", "SOFORT", "SOGAR", "SOHN", "SOHNE", "SOLCH",
+            "SOLDAT", "SOLL", "SOLLEN", "SOMMER", "SONDERN", "SONNE", "SONNEN",
+            "SONST", "SORGE", "SORGEN", "SORT", "SORTE", "SORTEN", "SPAET",
+            "SPALT", "SPALTEN", "SPANNEN", "SPAREN", "SPASS", "SPATZ", "SPECK",
+            "SPEER", "SPEISE", "SPERREN", "SPIEGEL", "SPIEL", "SPIELEN", "SPIESS",
+            "SPINNE", "SPINNEN", "SPITZ", "SPITZE", "SPORN", "SPOTT", "SPRACHE",
+            "SPRECHEN", "SPRINGEN", "SPRUCH", "SPRUNG", "SPUR", "SPUEREN", "STAAT",
+            "STAB", "STADT", "STAHL", "STALL", "STAMM", "STAND", "STANGE", "STARK",
+            "STARR", "STATT", "STAUB", "STAUBEN", "STECHEN", "STECKEN", "STEHEN",
+            "STEHLEN", "STEIF", "STEIG", "STEIGEN", "STEIL", "STEIN", "STEINE",
+            "STELLE", "STELLEN", "STERBEN", "STERN", "STERNE", "STETS", "STEUER",
+            "STICH", "STICKEN", "STIEFEL", "STIEG", "STIEL", "STIER", "STIFT",
+            "STILL", "STILLE", "STIMME", "STIMMEN", "STIRN", "STOCK", "STOFF",
+            "STOLZ", "STOPFEN", "STORCH", "STOSS", "STOSSEN", "STRAFE", "STRAHL",
+            "STRAND", "STRANG", "STRASSE", "STRAUCH", "STRAUSS", "STREBEN",
+            "STRECKE", "STREICH", "STREIT", "STRENG", "STRICH", "STRICK", "STROH",
+            "STROM", "STRUMPF", "STUBE", "STUECK", "STUFE", "STUHL", "STUMM",
+            "STUNDE", "STURM", "STURZ", "STUERZEN", "STUTZE", "SUCHE", "SUCHEN",
+            "SUED", "SUEDEN", "SUMME", "SUMPF", "SUENDE", "SUPPE", "SUESS",
+            "TADEL", "TAFEL", "TAG", "TAGE", "TAGEN", "TAL", "TAELER", "TANNE",
+            "TANNEN", "TANTE", "TANZ", "TANZEN", "TAPFER", "TASCHE", "TASSE",
+            "TAT", "TATEN", "TAUB", "TAUBE", "TAUBEN", "TAUCHEN", "TAUGEN",
+            "TAUSCH", "TAUSEND", "TEICH", "TEIG", "TEIL", "TEILE", "TEILEN",
+            "TELLER", "TEPPICH", "TEUER", "TEUFEL", "THAL", "THAT", "THEIL",
+            "THIER", "THOR", "THUERE", "THUN", "TIEF", "TIEFE", "TIER", "TIERE",
+            "TINTE", "TISCH", "TISCHE", "TOCHTER", "TOD", "TOLL", "TON", "TONE",
+            "TONNE", "TONNEN", "TOPF", "TOR", "TORE", "TOT", "TOTE", "TOTEN",
+            "TRACHT", "TRAGEN", "TRAENE", "TRANK", "TRAUBE", "TRAUEN", "TRAUER",
+            "TRAUM", "TRAEUME", "TREFFEN", "TREIBEN", "TRENNEN", "TREPPE", "TRETEN",
+            "TREU", "TREUE", "TRIEB", "TRINKEN", "TRITT", "TROCKEN", "TROMMEL",
+            "TROPFEN", "TROST", "TROTZ", "TRUEB", "TRUPP", "TUCH", "TUECHTIG",
+            "TUGEND", "TUN", "TUER", "TUERE", "TURM", "UEBEL", "UEBEN", "UEBER",
+            "UFER", "UHR", "UHREN", "UMARMEN", "UMHANG", "UMSONST", "UNART",
+            "UNDANK", "UNFALL", "UNGLUECK", "UNHEIL", "UNKE", "UNKEN", "UNLUST",
+            "UNMUT", "UNRECHT", "UNRUHE", "UNSER", "UNTEN", "UNTER", "UNTIER",
+            "URALT", "URLAUB", "URSACHE", "URTEIL", "VATER", "VEILCHEN", "VERBAND",
+            "VERBOT", "VERDERB", "VERDIENST", "VEREIN", "VERGANG", "VERGEBEN",
+            "VERGEHEN", "VERGESSEN", "VERGNUEGEN", "VERKAUF", "VERLANGEN",
+            "VERLASSEN", "VERLIEREN", "VERLUST", "VERMOEGEN", "VERNUNFT",
+            "VERRAT", "VERS", "VERSUCH", "VERTRAUEN", "VERWANDT", "VERZEIHEN",
+            "VIEH", "VIEL", "VIELE", "VIELEN", "VIER", "VOGEL", "VOEGEL", "VOLK",
+            "VOLL", "VOLLER", "VON", "VOR", "VORAN", "VORBEI", "VORDER", "VORHANG",
+            "VORHER", "VORN", "VORNE", "VORRAT", "VORSICHT", "VORTEIL", "WACHE",
+            "WACHEN", "WACHS", "WACHSEN", "WACHT", "WAFFE", "WAGE", "WAGEN",
+            "WAHL", "WAEHLEN", "WAHN", "WAHR", "WAHRHEIT", "WALD", "WAELDER",
+            "WALL", "WALT", "WALTEN", "WALZE", "WAND", "WANDER", "WANDERN",
+            "WANGE", "WANN", "WARM", "WAERME", "WARNEN", "WARTEN", "WARUM",
+            "WASCHEN", "WASSER", "WEBEN", "WECHSEL", "WECKEN", "WEDER", "WEG",
+            "WEGE", "WEGEN", "WEHEN", "WEHR", "WEHREN", "WEIB", "WEICH", "WEICHEN",
+            "WEIDE", "WEIDEN", "WEIGERN", "WEIHE", "WEIHEN", "WEIL", "WEILE",
+            "WEIN", "WEINE", "WEINEN", "WEISE", "WEISEN", "WEISS", "WEIT",
+            "WEITE", "WEITEN", "WEIZEN", "WELCH", "WELLE", "WELLEN", "WELT",
+            "WELTEN", "WENDEN", "WENIG", "WENN", "WERBEN", "WERDEN", "WERFEN",
+            "WERK", "WERKE", "WERKEN", "WERT", "WERTE", "WERTEN", "WESEN",
+            "WEST", "WESTEN", "WETTE", "WETTEN", "WETTER", "WICHT", "WICHTIG",
+            "WICKELN", "WIDER", "WIDMEN", "WIEDER", "WIEGE", "WIEGEN", "WIESE",
+            "WIESEN", "WILD", "WILLE", "WILLEN", "WIND", "WINDE", "WINDEN",
+            "WINK", "WINKEN", "WINTER", "WIPFEL", "WIRBEL", "WIRKEN", "WIRT",
+            "WISCHEN", "WISSEN", "WITWE", "WITZ", "WOCHE", "WOCHEN", "WOGE",
+            "WOHER", "WOHIN", "WOHL", "WOHNEN", "WOLF", "WOLKE", "WOLKEN", "WOLLE",
+            "WOLLEN", "WONNE", "WORT", "WORTE", "WORTEN", "WOERTER", "WUNDE",
+            "WUNDER", "WUNSCH", "WUERDE", "WURF", "WURM", "WURST", "WURZEL",
+            "WUESTE", "WUT", "WUETEND", "ZACK", "ZAG", "ZAGEN", "ZAHL", "ZAHLEN",
+            "ZAEHLEN", "ZAHM", "ZAHN", "ZAEHNE", "ZANGE", "ZANK", "ZART",
+            "ZAUN", "ZECHE", "ZEHE", "ZEHN", "ZEICHEN", "ZEIGEN", "ZEILE",
+            "ZEIT", "ZEITEN", "ZELT", "ZERBRECHEN", "ZETTEL", "ZEUG", "ZEUGE",
+            "ZIEGE", "ZIEHEN", "ZIEL", "ZIELEN", "ZIEMEN", "ZIER", "ZIERDE",
+            "ZIMMER", "ZINS", "ZITTERN", "ZOLL", "ZORN", "ZORNIG", "ZUCHT",
+            "ZUCKER", "ZUDEM", "ZUERST", "ZUFALL", "ZUG", "ZUEGEL", "ZUGLEICH",
+            "ZUKUNFT", "ZULETZT", "ZUNGE", "ZURUECK", "ZUSAMMEN", "ZUSTAND",
+            "ZWANG", "ZWANZIG", "ZWECK", "ZWEI", "ZWEIFEL", "ZWEIG", "ZWERG",
+            "ZWINGEN", "ZWISCHEN", "ZWOELF", "BACK", "HACK", "RACK"
+        ];
+
+        const VALID_BONUS_WORDS = new Set(
+            GERMAN_DICTIONARY_CANDIDATES
+                .map(w => w.toUpperCase())
+                .filter(w => w.length >= 4 && !SOLUTION_SET.has(w) && findPathForWord(w) !== null)
+        );
+
+        let selectedCells = [];
+        let foundSolutions = new Set();
+        let foundBonusWords = new Set();
+        let hintProgress = 0;
+        let hintsUsed = 0;
+        let activeHintIndex = -1;
+        let hintStage = 0;
+
+        let pointerDownCell = null;
+        let pointerDownPos = { x: 0, y: 0 };
+        let isDragging = false;
+        let draggedMoved = false;
+
+        const gridEl = document.getElementById('grid');
+        const canvas = document.getElementById('line-canvas');
+        const ctx = canvas.getContext('2d');
+        const wordDisplay = document.getElementById('current-word-display');
+        const messageBox = document.getElementById('message-box');
+        const hintBtn = document.getElementById('hint-btn');
+        const clearBtn = document.getElementById('clear-btn');
+        const foundCountEl = document.getElementById('found-count');
+        document.getElementById('total-count').textContent = SOLUTIONS.length;
+
+        const cellElements = [];
+        for (let r = 0; r < 8; r++) {
+            cellElements[r] = [];
+            for (let c = 0; c < 6; c++) {
+                const cell = document.createElement('div');
+                cell.className = 'cell';
+                cell.dataset.r = r;
+                cell.dataset.c = c;
+                const span = document.createElement('span');
+                span.textContent = GRID_LETTERS[r][c];
+                cell.appendChild(span);
+                gridEl.appendChild(cell);
+                cellElements[r][c] = cell;
+            }
+        }
+
+        function areAdjacent(a, b) {
+            return Math.abs(a.r - b.r) <= 1 && Math.abs(a.c - b.c) <= 1 && !(a.r === b.r && a.c === b.c);
+        }
+
+        function toggleOrAddCellByClick(r, c) {
+            const lastIndex = selectedCells.length - 1;
+            if (lastIndex >= 0) {
+                const last = selectedCells[lastIndex];
+
+                if (last.r === r && last.c === c) {
+                    submitWord();
+                    return;
+                }
+
+                if (lastIndex >= 1 && selectedCells[lastIndex - 1].r === r && selectedCells[lastIndex - 1].c === c) {
+                    selectedCells.pop();
+                    updateUI();
+                    return;
+                }
+            }
+
+            if (selectedCells.some(cell => cell.r === r && cell.c === c)) {
+                showMessage("Buchstabe bereits ausgewählt");
+                return;
+            }
+
+            if (selectedCells.length > 0 && !areAdjacent(selectedCells[lastIndex], { r, c })) {
+                showMessage("Nur benachbarte Buchstaben verbinden");
+                return;
+            }
+
+            selectedCells.push({ r, c });
+            updateUI();
+        }
+
+        function handleDragEnter(r, c) {
+            if (selectedCells.length >= 2) {
+                const prev = selectedCells[selectedCells.length - 2];
+                if (prev.r === r && prev.c === c) {
+                    selectedCells.pop();
+                    updateUI();
+                    return;
+                }
+            }
+
+            if (selectedCells.some(cell => cell.r === r && cell.c === c)) {
+                return;
+            }
+
+            if (selectedCells.length > 0 && !areAdjacent(selectedCells[selectedCells.length - 1], { r, c })) {
+                return;
+            }
+
+            selectedCells.push({ r, c });
+            updateUI();
+        }
+
+        gridEl.addEventListener('pointerdown', (e) => {
+            const cell = e.target.closest('.cell');
+            if (!cell) return;
+
+            const r = parseInt(cell.dataset.r, 10);
+            const c = parseInt(cell.dataset.c, 10);
+
+            pointerDownCell = { r, c };
+            pointerDownPos = { x: e.clientX, y: e.clientY };
+            isDragging = true;
+            draggedMoved = false;
+
+            if (selectedCells.length === 0) {
+                selectedCells.push({ r, c });
+                updateUI();
+            }
+        });
+
+        window.addEventListener('pointermove', (e) => {
+            if (!isDragging || !pointerDownCell) return;
+
+            const dx = Math.abs(e.clientX - pointerDownPos.x);
+            const dy = Math.abs(e.clientY - pointerDownPos.y);
+            if (dx > 8 || dy > 8) {
+                draggedMoved = true;
+            }
+
+            const elem = document.elementFromPoint(e.clientX, e.clientY);
+            const cell = elem ? elem.closest('.cell') : null;
+            if (cell && draggedMoved) {
+                const r = parseInt(cell.dataset.r, 10);
+                const c = parseInt(cell.dataset.c, 10);
+                handleDragEnter(r, c);
+            }
+        });
+
+        window.addEventListener('pointerup', () => {
+            if (!isDragging) return;
+
+            if (!draggedMoved && pointerDownCell) {
+                const { r, c } = pointerDownCell;
+                const alreadyOnlyStart =
+                    selectedCells.length === 1 &&
+                    selectedCells[0].r === r &&
+                    selectedCells[0].c === c;
+
+                if (!alreadyOnlyStart) {
+                    toggleOrAddCellByClick(r, c);
+                }
+            } else if (draggedMoved && selectedCells.length > 0) {
+                submitWord();
+            }
+
+            isDragging = false;
+            pointerDownCell = null;
+            draggedMoved = false;
+        });
+
+        clearBtn.addEventListener('click', () => {
+            selectedCells = [];
+            updateUI();
+        });
+
+        window.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                selectedCells = [];
+                updateUI();
+            } else if (e.key === 'Enter' && selectedCells.length > 0) {
+                submitWord();
+            }
+        });
+
+        function updateUI() {
+            for (let r = 0; r < 8; r++) {
+                for (let c = 0; c < 6; c++) {
+                    cellElements[r][c].classList.remove('selected');
+                }
+            }
+
+            let word = '';
+            selectedCells.forEach(({ r, c }) => {
+                cellElements[r][c].classList.add('selected');
+                word += GRID_LETTERS[r][c];
+            });
+
+            wordDisplay.textContent = word;
+            drawLines();
+        }
+
+        function drawLines() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            foundSolutions.forEach(solIndex => {
+                const sol = SOLUTIONS[solIndex];
+                drawPath(sol.coords.map(([r, c]) => ({ r, c })), sol.isSpangram ? '#f8cd05' : '#aedfee');
+            });
+
+            if (selectedCells.length > 1) {
+                drawPath(selectedCells, '#dcdcdc');
+            }
+        }
+
+        function drawPath(coords, color) {
+            ctx.beginPath();
+            ctx.strokeStyle = color;
+            ctx.lineWidth = 10;
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+
+            coords.forEach(({ r, c }, idx) => {
+                const x = c * 52 + 26;
+                const y = r * 52 + 26;
+                if (idx === 0) ctx.moveTo(x, y);
+                else ctx.lineTo(x, y);
+            });
+            ctx.stroke();
+        }
+
+        function showMessage(msg, isGood = false) {
+            messageBox.style.color = isGood ? '#1b5e20' : '#c62828';
+            messageBox.textContent = msg;
+            setTimeout(() => {
+                if (messageBox.textContent === msg) {
+                    messageBox.textContent = '';
+                }
+            }, 2200);
+        }
+
+        function submitWord() {
+            const word = selectedCells.map(({ r, c }) => GRID_LETTERS[r][c]).join('');
+            if (!word) return;
+
+            if (word.length < 4) {
+                showMessage("Mindestens 4 Buchstaben");
+                selectedCells = [];
+                updateUI();
+                return;
+            }
+
+            const solIndex = SOLUTIONS.findIndex(s => s.word === word);
+
+            if (solIndex !== -1) {
+                if (foundSolutions.has(solIndex)) {
+                    showMessage("Bereits gefunden!");
+                } else {
+                    const sol = SOLUTIONS[solIndex];
+                    foundSolutions.add(solIndex);
+
+                    if (activeHintIndex === solIndex) {
+                        activeHintIndex = -1;
+                        hintStage = 0;
+                        document.querySelectorAll('.hinted').forEach(el => {
+                            el.classList.remove('hinted');
+                            el.style.backgroundColor = '';
+                        });
+                    }
+
+                    sol.coords.forEach(([r, c]) => {
+                        cellElements[r][c].classList.remove('selected', 'hinted');
+                        cellElements[r][c].style.backgroundColor = '';
+                        cellElements[r][c].classList.add(sol.isSpangram ? 'spangram' : 'found');
+                    });
+
+                    foundCountEl.textContent = foundSolutions.size;
+                    showMessage(sol.isSpangram ? "✨ SPANGRAMM GEFUNDEN! ✨" : "Richtig!", true);
+
+                    if (foundSolutions.size === SOLUTIONS.length) {
+                        setTimeout(() => {
+                            document.getElementById('final-stats').textContent = `Eingelöste Tipps: ${hintsUsed}`;
+                            document.getElementById('win-modal').style.display = 'flex';
+                        }, 600);
+                    }
+                }
+            } else if (VALID_BONUS_WORDS.has(word)) {
+                if (foundBonusWords.has(word)) {
+                    showMessage("Bonuswort bereits gefunden!");
+                } else {
+                    foundBonusWords.add(word);
+                    if (hintProgress < 3) {
+                        hintProgress++;
+                        updateHintButton();
+                        showMessage("Gültiges Bonuswort (+1 Tipp)", true);
+                    } else {
+                        showMessage("Bonuswort (Tipp bereit)", true);
+                    }
+                }
+            } else {
+                showMessage("Kein gültiges Wort");
+            }
+
+            selectedCells = [];
+            updateUI();
+        }
+
+        function updateHintButton() {
+            if (hintProgress >= 3) {
+                hintBtn.disabled = false;
+                hintBtn.textContent = activeHintIndex !== -1 && hintStage === 1 ? "Startpunkt zeigen!" : "Tipp nutzen!";
+                hintBtn.style.background = "#aedfee";
+            } else {
+                hintBtn.disabled = true;
+                hintBtn.textContent = `Tipp (${hintProgress}/3)`;
+                hintBtn.style.background = "white";
+            }
+        }
+
+        hintBtn.addEventListener('click', () => {
+            if (hintProgress < 3) return;
+
+            if (activeHintIndex === -1) {
+                let targetIdx = SOLUTIONS.findIndex((s, idx) => !foundSolutions.has(idx) && !s.isSpangram);
+                if (targetIdx === -1) {
+                    targetIdx = SOLUTIONS.findIndex((s, idx) => !foundSolutions.has(idx));
+                }
+                if (targetIdx !== -1) {
+                    activeHintIndex = targetIdx;
+                    hintStage = 1;
+                    hintProgress = 0;
+                    hintsUsed++;
+                    SOLUTIONS[targetIdx].coords.forEach(([r, c]) => {
+                        cellElements[r][c].classList.add('hinted');
+                    });
+                    showMessage("Buchstaben eines Wortes markiert!", true);
+                }
+            } else if (hintStage === 1) {
+                hintStage = 2;
+                hintProgress = 0;
+                hintsUsed++;
+                const [startR, startC] = SOLUTIONS[activeHintIndex].coords[0];
+                cellElements[startR][startC].style.backgroundColor = "#ffe082";
+                showMessage("Startbuchstabe gelb hervorgehoben!", true);
+            }
+
+            updateHintButton();
+        });
+    </script>
+</body>
+</html>
